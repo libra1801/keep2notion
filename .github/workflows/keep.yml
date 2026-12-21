@@ -19,6 +19,10 @@ jobs:
         COUNTRY_CODE: ${{ secrets.COUNTRY_CODE }}
         # 只同步步数，运动、睡眠、体重等由 NotionHub 负责，避免重复写入
         STEPS_ONLY: "true"
+        # 直接指向目标库，不再依赖父页面扫描（父页面未授权时也能工作）
+        WEIGHT_DATABASE_ID: a5c40df4-7cd1-83c1-8418-810b56a39b86
+        STEPS_DATE_PROPERTY: 时间
+        STEPS_NUMBER_PROPERTY: Steps
     steps:
       - name: Checkout
         uses: actions/checkout@v4
