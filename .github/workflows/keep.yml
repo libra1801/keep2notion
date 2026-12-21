@@ -41,4 +41,14 @@ jobs:
           fi
       - name: keep steps sync
         run: |
-          python keep2notion/keep.py
+          set -o pipefail
+          python keep2notion/keep.py 2>&1 | tee steps-sync.log
+      - name: 输出失败日志
+        if: failure()
+        run: |
+          {
+            echo '## keep steps sync 失败日志'
+            echo '```'
+            tail -60 steps-sync.log 2>/dev/null || echo '（未生成日志文件）'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

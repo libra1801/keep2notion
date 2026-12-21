@@ -337,7 +337,12 @@ def add_to_notion(workout, end_time, icon, cover):
     notion_helper.create_page(
         parent=parent, properties=properties, cover=utils.get_icon(cover), icon=icon
     )
-notion_helper = NotionHelper()
+try:
+    notion_helper = NotionHelper()
+except Exception as e:
+    print(f"Notion 初始化失败: {type(e).__name__}: {e}", flush=True)
+    print(f"NOTION_PAGE={'已配置' if os.getenv('NOTION_PAGE') else '缺失'}", flush=True)
+    raise
 
 def main():
     # 仅同步步数时跳过运动、体重、装备，避免与 NotionHub 重复写入
