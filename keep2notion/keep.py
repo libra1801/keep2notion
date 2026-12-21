@@ -246,12 +246,15 @@ def update_steps_data_to_notion(steps_data):
         if content.get("start"):
             pages.append({"id": item.get("id"), "date": content.get("start")[:10]})
     print(f"待更新页面 {len(pages)} 条，步数数据 {len(steps_data)} 天")
+    matched = 0
     for page in pages:
         if page.get("date") in steps_data:
             notion_helper.client.pages.update(
                 page_id=page.get("id"),
                 properties={"Steps": {"number": steps_data[page.get("date")]}}
             )
+            matched += 1
+    print(f"实际写入 {matched} 条步数")
     
 def get_lastest():
     s = set()
@@ -337,20 +340,25 @@ def add_to_notion(workout, end_time, icon, cover):
 notion_helper = NotionHelper()
 
 def main():
-    s = get_lastest()
+    # 仅同步步数时跳过运动、体重、装备，避免与 NotionHub 重复写入
+    steps_only = os.getenv("STEPS_ONLY") == "true"
     token = login()
+    if not token:
+        raise Exception("Keep 登录失败，请检查 KEEP_MOBILE / KEEP_PASSWORD / COUNTRY_CODE")
     keep_headers["Authorization"] = f"Bearer {token}"
-    weight_data = get_weight_data()
-    if weight_data:
-        insert_weight_data_to_notion(weight_data)
-    equipments = get_equipment()
-    equipment_dict= {}
-    if equipments:
-        equipment_dict = insert_equipment_to_notion(equipments,notion_helper.equipment_database_id, notion_helper.equipment_datasource_id)
+    if not steps_only:
+        s = get_lastest()
+        weight_data = get_weight_data()
+        if weight_data:
+            insert_weight_data_to_notion(weight_data)
+        equipments = get_equipment()
+        equipment_dict= {}
+        if equipments:
+            equipment_dict = insert_equipment_to_notion(equipments,notion_helper.equipment_database_id, notion_helper.equipment_datasource_id)
     logs, steps = get_run_id()
     #print(steps)
     update_steps_data_to_notion(steps)
-    if logs:
+    if not steps_only and logs:
         # 按照结束时间倒序排序
         logs = sorted(logs, key=lambda x: x["endTime"])
         for log in logs:
