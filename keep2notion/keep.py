@@ -233,6 +233,10 @@ STEPS_FILTER = None
 
 
 def update_steps_data_to_notion(steps_data):
+    date_prop = os.getenv("STEPS_DATE_PROPERTY", "时间")
+    number_prop = os.getenv("STEPS_NUMBER_PROPERTY", "Steps")
+    print(f"目标库={notion_helper.database_name_dict.get('WEIGHT_DATABASE_NAME')} "
+          f"日期属性={date_prop} 步数属性={number_prop}", flush=True)
     if STEPS_FILTER:
         notion_steps = notion_helper.query_all_by_book(
             datasource_id=notion_helper.weight_datasource_id, filter=STEPS_FILTER)
@@ -240,18 +244,26 @@ def update_steps_data_to_notion(steps_data):
         notion_steps = notion_helper.query_all(
             datasource_id=notion_helper.weight_datasource_id)
     pages = []
+    prop_names = set()
     for item in notion_steps:
-        content = (item.get("properties").get("时间") or {}).get("date") or {}
+        props = item.get("properties") or {}
+        prop_names.update(props.keys())
+        content = (props.get(date_prop) or {}).get("date") or {}
         # 时间可能带时分和时区，只取日期部分与步数的 YYYY-MM-DD 对齐
         if content.get("start"):
             pages.append({"id": item.get("id"), "date": content.get("start")[:10]})
     print(f"待更新页面 {len(pages)} 条，步数数据 {len(steps_data)} 天")
+    if not pages:
+        print(f"该库属性: {sorted(prop_names)[:20]}")
+        print(f"父页面下的子库: {sorted(notion_helper.database_id_dict.keys())}")
+        print("可用 WEIGHT_DATABASE_NAME / STEPS_DATE_PROPERTY / STEPS_NUMBER_PROPERTY 调整目标")
+        return
     matched = 0
     for page in pages:
         if page.get("date") in steps_data:
             notion_helper.client.pages.update(
                 page_id=page.get("id"),
-                properties={"Steps": {"number": steps_data[page.get("date")]}}
+                properties={number_prop: {"number": steps_data[page.get("date")]}}
             )
             matched += 1
     print(f"实际写入 {matched} 条步数")
