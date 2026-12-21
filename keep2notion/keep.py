@@ -228,8 +228,13 @@ def get_run_id():
         time.sleep(0.5)
     return stats, steps
 
-# 先全量补齐历史步数，后续可改回 {"property": "时间", "date": {"past_month": {}}}
-STEPS_FILTER = None
+# 只处理近一个月且步数为空的记录，降低每次运行的查询和写入量
+STEPS_FILTER = {
+    "and": [
+        {"property": os.getenv("STEPS_DATE_PROPERTY", "时间"), "date": {"past_month": {}}},
+        {"property": os.getenv("STEPS_NUMBER_PROPERTY", "Steps"), "number": {"is_empty": True}},
+    ]
+}
 
 
 def get_weight_datasource_id():
