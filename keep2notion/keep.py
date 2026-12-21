@@ -9,6 +9,7 @@ import requests
 import utils
 from config import workout_properties_type_dict
 import re
+import time
 
 LOGIN_API = "https://api.gotokeep.com/v1.1/users/login"
 DATA_API = "https://api.gotokeep.com/pd/v3/stats/detail?dateUnit=all&type=all&lastDate={last_date}"
@@ -207,44 +208,50 @@ def get_run_id():
         print(f"last date = {last_datetime}")
         r = requests.get(DATA_API.format(
             last_date=last_date), headers=keep_headers)
-        if r.ok:
-            last_date = r.json()["data"]["lastTimestamp"]
-            records = r.json().get("data").get("records")
-            for record in records:
-                for log in record.get("logs"):
-                    if log.get("type") == "stats":
-                        stats.append(log.get("stats"))
-                    if log.get("type") == "steps":
-                        steps[get_date_from_str(last_datetime, record.get("date"))] = log.get("steps").get("steps")
-        last_datetime = pendulum.from_timestamp(last_date / 1000, tz='Asia/Shanghai')
-        if not last_date:
+        if not r.ok:
+            print(f"请求失败: {r.text}")
             break
+        data = r.json().get("data") or {}
+        for record in data.get("records") or []:
+            for log in record.get("logs") or []:
+                if log.get("type") == "stats":
+                    stats.append(log.get("stats"))
+                if log.get("type") == "steps":
+                    steps[get_date_from_str(last_datetime, record.get("date"))] = log.get("steps").get("steps")
+        next_date = data.get("lastTimestamp")
+        # 游标为空或不再前进时结束，避免死循环
+        if not next_date or next_date == last_date:
+            break
+        last_date = next_date
+        last_datetime = pendulum.from_timestamp(last_date / 1000, tz='Asia/Shanghai')
+        # 全量翻页，放慢请求避免触发风控
+        time.sleep(0.5)
     return stats, steps
 
+# 先全量补齐历史步数，后续可改回 {"property": "时间", "date": {"past_month": {}}}
+STEPS_FILTER = None
+
+
 def update_steps_data_to_notion(steps_data):
-    filter = {"property": "时间", "date": {"past_month":{}}}
-    notion_steps = notion_helper.query_all_by_book(
-        datasource_id=notion_helper.weight_datasource_id, filter=filter)
-    #notion_steps = notion_helper.query_all(
-    #    datasource_id=notion_helper.weight_datasource_id)
+    if STEPS_FILTER:
+        notion_steps = notion_helper.query_all_by_book(
+            datasource_id=notion_helper.weight_datasource_id, filter=STEPS_FILTER)
+    else:
+        notion_steps = notion_helper.query_all(
+            datasource_id=notion_helper.weight_datasource_id)
     pages = []
     for item in notion_steps:
-        pages.append({"id":item.get("id"), "steps_id":item.get("properties").get("Steps").get("id"), "date": item.get("properties").get("时间").get("date").get("start")})
-    #print(pages)
+        content = (item.get("properties").get("时间") or {}).get("date") or {}
+        # 时间可能带时分和时区，只取日期部分与步数的 YYYY-MM-DD 对齐
+        if content.get("start"):
+            pages.append({"id": item.get("id"), "date": content.get("start")[:10]})
+    print(f"待更新页面 {len(pages)} 条，步数数据 {len(steps_data)} 天")
     for page in pages:
         if page.get("date") in steps_data:
-            properties = {
-                "Steps": {
-                    "id": page.get("steps_id"),
-                    "number": steps_data[page.get("date")]
-                }
-            }
-            #print(page.get("date"))
-            #print(properties)
             notion_helper.client.pages.update(
                 page_id=page.get("id"),
-                properties=properties
-            ) 
+                properties={"Steps": {"number": steps_data[page.get("date")]}}
+            )
     
 def get_lastest():
     s = set()
