@@ -47,8 +47,14 @@ class NotionHelper:
     def __init__(self):
         self.client = Client(auth=os.getenv("NOTION_TOKEN"), log_level=logging.ERROR)
         self.__cache = {}
-        self.page_id = self.extract_page_id(os.getenv("NOTION_PAGE"))
-        self.search_database(self.page_id)
+        page_url = os.getenv("NOTION_PAGE")
+        self.page_id = self.extract_page_id(page_url) if page_url else None
+        if self.page_id:
+            try:
+                self.search_database(self.page_id)
+            except Exception as e:
+                # 父页面未授权或结构变化时不中断，可用 WEIGHT_DATABASE_ID 显式指定目标库
+                print(f"遍历父页面失败: {type(e).__name__}: {e}", flush=True)
         for key in self.database_name_dict.keys():
             if os.getenv(key) != None and os.getenv(key) != "":
                 self.database_name_dict[key] = os.getenv(key)

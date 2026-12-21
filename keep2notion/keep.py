@@ -232,17 +232,32 @@ def get_run_id():
 STEPS_FILTER = None
 
 
+def get_weight_datasource_id():
+    """优先使用显式配置的库 ID，方便库改名或父页面结构变化时直接指向目标库"""
+    explicit = os.getenv("WEIGHT_DATABASE_ID")
+    if explicit:
+        db = notion_helper.client.databases.retrieve(database_id=explicit)
+        sources = db.get("data_sources") or []
+        if not sources:
+            raise Exception(f"数据库 {explicit} 没有可用的 data_source")
+        return sources[0].get("id")
+    if not notion_helper.weight_datasource_id:
+        raise Exception("未找到体重库，请配置 WEIGHT_DATABASE_NAME 或 WEIGHT_DATABASE_ID")
+    return notion_helper.weight_datasource_id
+
+
 def update_steps_data_to_notion(steps_data):
     date_prop = os.getenv("STEPS_DATE_PROPERTY", "时间")
     number_prop = os.getenv("STEPS_NUMBER_PROPERTY", "Steps")
-    print(f"目标库={notion_helper.database_name_dict.get('WEIGHT_DATABASE_NAME')} "
+    datasource_id = get_weight_datasource_id()
+    print(f"目标库={os.getenv('WEIGHT_DATABASE_ID') or notion_helper.database_name_dict.get('WEIGHT_DATABASE_NAME')} "
           f"日期属性={date_prop} 步数属性={number_prop}", flush=True)
     if STEPS_FILTER:
         notion_steps = notion_helper.query_all_by_book(
-            datasource_id=notion_helper.weight_datasource_id, filter=STEPS_FILTER)
+            datasource_id=datasource_id, filter=STEPS_FILTER)
     else:
         notion_steps = notion_helper.query_all(
-            datasource_id=notion_helper.weight_datasource_id)
+            datasource_id=datasource_id)
     pages = []
     prop_names = set()
     for item in notion_steps:
