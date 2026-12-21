@@ -228,11 +228,19 @@ def get_run_id():
         time.sleep(0.5)
     return stats, steps
 
-# 只处理近一个月且步数为空的记录，降低每次运行的查询和写入量
+# 只处理「近一个月内为空」或「近3天」的记录：既补空缺，又能刷新当天及最近几天的步数
+_STEPS_DATE_PROP = os.getenv("STEPS_DATE_PROPERTY", "时间")
+_STEPS_NUMBER_PROP = os.getenv("STEPS_NUMBER_PROPERTY", "Steps")
+_RECENT_DATE = pendulum.today(tz="Asia/Shanghai").subtract(days=2).format("YYYY-MM-DD")
 STEPS_FILTER = {
-    "and": [
-        {"property": os.getenv("STEPS_DATE_PROPERTY", "时间"), "date": {"past_month": {}}},
-        {"property": os.getenv("STEPS_NUMBER_PROPERTY", "Steps"), "number": {"is_empty": True}},
+    "or": [
+        {
+            "and": [
+                {"property": _STEPS_DATE_PROP, "date": {"past_month": {}}},
+                {"property": _STEPS_NUMBER_PROP, "number": {"is_empty": True}},
+            ]
+        },
+        {"property": _STEPS_DATE_PROP, "date": {"on_or_after": _RECENT_DATE}},
     ]
 }
 
@@ -252,8 +260,8 @@ def get_weight_datasource_id():
 
 
 def update_steps_data_to_notion(steps_data):
-    date_prop = os.getenv("STEPS_DATE_PROPERTY", "时间")
-    number_prop = os.getenv("STEPS_NUMBER_PROPERTY", "Steps")
+    date_prop = _STEPS_DATE_PROP
+    number_prop = _STEPS_NUMBER_PROP
     datasource_id = get_weight_datasource_id()
     print(f"目标库={os.getenv('WEIGHT_DATABASE_ID') or notion_helper.database_name_dict.get('WEIGHT_DATABASE_NAME')} "
           f"日期属性={date_prop} 步数属性={number_prop}", flush=True)
